@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Controle de Gastos</title>
+<script src="/vendor/chart.umd.js"></script>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #1d2330; --muted: #6b7385; --line: #e4e7ee;
+    --accent: #2f6fed; --ok: #1f9d63; --warn: #d9911a; --bad: #d64545; --track: #edf0f5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #11141a; --card: #1a1f28; --text: #e8ebf1; --muted: #9099ab; --line: #2a303c;
+      --accent: #6b9bff; --ok: #3ccf8e; --warn: #f0b048; --bad: #f07070; --track: #262c37;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 20px 24px 8px; max-width: 1200px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0; }
+  h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+  main { max-width: 1200px; margin: 0 auto; padding: 8px 24px 40px; display: grid; gap: 16px; grid-template-columns: repeat(12, 1fr); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-width: 0; }
+  .span-3 { grid-column: span 3; } .span-4 { grid-column: span 4; } .span-5 { grid-column: span 5; }
+  .span-6 { grid-column: span 6; } .span-7 { grid-column: span 7; } .span-8 { grid-column: span 8; } .span-12 { grid-column: span 12; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; padding: 8px 16px 32px; } main > * { grid-column: 1 / -1 !important; } header { padding: 16px; } }
+  .kpi .label { color: var(--muted); font-size: 13px; }
+  .kpi .value { font-size: 26px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .kpi .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .bad { color: var(--bad); } .warn { color: var(--warn); } .ok { color: var(--ok); }
+  input, select, button { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  button { background: var(--accent); color: #fff; border: none; cursor: pointer; font-weight: 600; }
+  button.ghost { background: transparent; color: var(--muted); padding: 4px 8px; }
+  .cat { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .cat:last-child { border-bottom: none; }
+  .cat .name { font-weight: 600; }
+  .cat .nums { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; text-align: right; }
+  .bar { grid-column: 1 / -1; height: 8px; background: var(--track); border-radius: 99px; overflow: hidden; }
+  .bar > span { display: block; height: 100%; border-radius: 99px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .table-wrap { overflow-x: auto; max-height: 420px; overflow-y: auto; }
+  .tag { font-size: 11px; padding: 2px 6px; border-radius: 99px; background: var(--track); color: var(--muted); }
+  form.row { display: flex; flex-wrap: wrap; gap: 8px; }
+  form.row > * { flex: 1 1 120px; }
+  .chat { background: var(--bg); border-radius: 10px; padding: 10px; height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+  .msg { max-width: 85%; padding: 8px 10px; border-radius: 10px; white-space: pre-wrap; font-size: 14px; }
+  .msg.me { align-self: flex-end; background: #d9fdd3; color: #111; }
+  .msg.bot { align-self: flex-start; background: var(--card); border: 1px solid var(--line); }
+  .limits-grid { display: grid; grid-template-columns: 1fr 130px; gap: 6px 10px; align-items: center; }
+  .chart-box { position: relative; height: 260px; }
+  .members { display: flex; gap: 16px; flex-wrap: wrap; }
+  .members div { flex: 1 1 120px; }
+  .pill { font-size: 12px; padding: 3px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>💸 Controle de Gastos</h1>
+  <div style="display:flex;gap:8px;align-items:center">
+    <span id="wa-status" class="pill"></span>
+    <input type="month" id="month" />
+  </div>
+</header>
+
+<main>
+  <section class="card kpi span-3"><div class="label">Gasto no mês</div><div class="value" id="k-spent">–</div><div class="sub" id="k-spent-sub"></div></section>
+  <section class="card kpi span-3"><div class="label">Limite total</div><div class="value" id="k-limit">–</div><div class="sub">soma das categorias</div></section>
+  <section class="card kpi span-3"><div class="label">Restante</div><div class="value" id="k-remaining">–</div><div class="sub" id="k-per-day"></div></section>
+  <section class="card kpi span-3"><div class="label">Projeção do mês</div><div class="value" id="k-projected">–</div><div class="sub" id="k-projected-sub"></div></section>
+
+  <section class="card span-7">
+    <h2>Ritmo de gastos (acumulado x limite)</h2>
+    <div class="chart-box"><canvas id="c-pace"></canvas></div>
+  </section>
+  <section class="card span-5">
+    <h2>Categorias x limites</h2>
+    <div id="cats"></div>
+  </section>
+
+  <section class="card span-4">
+    <h2>Por categoria</h2>
+    <div class="chart-box"><canvas id="c-cats"></canvas></div>
+  </section>
+  <section class="card span-4">
+    <h2>Últimos 6 meses</h2>
+    <div class="chart-box"><canvas id="c-hist"></canvas></div>
+  </section>
+  <section class="card span-4">
+    <h2>Por pessoa</h2>
+    <div class="members" id="members"></div>
+    <div class="chart-box" style="height:200px;margin-top:12px"><canvas id="c-members"></canvas></div>
+  </section>
+
+  <section class="card span-8">
+    <h2>Lançamentos</h2>
+    <form class="row" id="f-add" style="margin-bottom:12px">
+      <input name="amount" placeholder="Valor (ex: 45,90)" required inputmode="decimal" />
+      <input name="description" placeholder="Descrição" />
+      <select name="categoryId" id="sel-cat"></select>
+      <select name="memberId" id="sel-member"></select>
+      <input name="date" type="date" required />
+      <button>Adicionar</button>
+    </form>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Quem</th><th class="num">Valor</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card span-4">
+    <h2>Simulador do WhatsApp</h2>
+    <div class="chat" id="chat"><div class="msg bot">Teste aqui as mensagens antes de ligar o WhatsApp. Ex.: <b>mercado 120,50</b>, <b>resumo</b>, <b>ajuda</b>.</div></div>
+    <form class="row" id="f-sim">
+      <select id="sim-member" style="flex:0 1 110px"></select>
+      <input id="sim-text" placeholder="Mensagem…" autocomplete="off" />
+      <button style="flex:0 0 auto">Enviar</button>
+    </form>
+  </section>
+
+  <section class="card span-12">
+    <h2>Limites mensais por categoria</h2>
+    <form id="f-limits"><div class="limits-grid" id="limits" style="grid-template-columns: repeat(auto-fill, minmax(160px, 1fr) 120px)"></div>
+      <div style="margin-top:12px"><button>Salvar limites</button></div></form>
+  </section>
+</main>
+
+<script>
+const brl = (c) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const brlShort = (c) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const PALETTE = ['#2f6fed', '#1f9d63', '#d9911a', '#d64545', '#8e5bd6', '#14a3b8', '#c2549a', '#6b7a2f', '#a0663b', '#7a8599'];
+const charts = {};
+
+const api = async (path, opts = {}) => {
+  const r = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts, body: opts.body && JSON.stringify(opts.body) });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+  return r.status === 204 ? null : r.json();
+};
+
+function today() { return new Date().toLocaleDateString('en-CA'); }
+const monthInput = $('#month');
+monthInput.value = today().slice(0, 7);
+document.querySelector('#f-add [name=date]').value = today();
+
+function chart(id, config) {
+  charts[id]?.destroy();
+  Chart.defaults.color = css('--muted');
+  Chart.defaults.borderColor = css('--line');
+  charts[id] = new Chart(document.getElementById(id), config);
+}
+
+let state = { categories: [], members: [] };
+
+async function load() {
+  const month = monthInput.value;
+  const [s, rows, members, status] = await Promise.all([
+    api(`/api/summary?month=${month}`), api(`/api/expenses?month=${month}`), api('/api/members'), api('/api/status'),
+  ]);
+  state = { categories: s.categories, members };
+
+  $('#wa-status').textContent = status.whatsapp ? '🟢 WhatsApp conectado' : '⚪ WhatsApp não configurado';
+
+  // KPIs
+  const t = s.totals;
+  const pct = t.limit ? t.spent / t.limit : 0;
+  $('#k-spent').textContent = brl(t.spent);
+  $('#k-spent').className = 'value ' + (pct >= 1 ? 'bad' : pct >= .8 ? 'warn' : '');
+  $('#k-spent-sub').textContent = t.limit ? `${Math.round(pct * 100)}% do limite` : '';
+  $('#k-limit').textContent = brl(t.limit);
+  $('#k-remaining').textContent = brl(t.remaining);
+  $('#k-remaining').className = 'value ' + (t.remaining < 0 ? 'bad' : 'ok');
+  const daysLeft = s.daysInMonth - s.daysElapsed;
+  $('#k-per-day').textContent = daysLeft > 0 && t.remaining > 0 ? `${brl(Math.floor(t.remaining / daysLeft))}/dia nos próximos ${daysLeft} dias` : '';
+  const hasProj = t.projected != null;
+  $('#k-projected').textContent = hasProj ? brl(t.projected) : '–';
+  $('#k-projected').className = 'value ' + (hasProj && t.projected > t.limit ? 'bad' : '');
+  $('#k-projected-sub').textContent = !hasProj ? 'disponível a partir do 5º dia' : t.projected > t.limit ? `${brl(t.projected - t.limit)} acima do limite` : 'dentro do limite';
+
+  // Categorias com barras
+  $('#cats').innerHTML = [...s.categories].sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0)).map((c) => {
+    const p = c.pct ?? 0;
+    const color = p >= 1 ? css('--bad') : p >= .8 ? css('--warn') : css('--ok');
+    return `<div class="cat"><span class="name">${esc(c.name)}</span>
+      <span class="nums">${brl(c.spent)} / ${brl(c.limit)}${c.limit ? ` · ${Math.round(p * 100)}%` : ''}</span>
+      <div class="bar"><span style="width:${Math.min(100, p * 100)}%;background:${color}"></span></div></div>`;
+  }).join('');
+
+  // Ritmo acumulado
+  let acc = 0;
+  const cum = s.daily.map((d, i) => (i < (s.daysElapsed || s.daysInMonth) ? (acc += d.spent) / 100 : null));
+  chart('c-pace', {
+    type: 'line',
+    data: {
+      labels: s.daily.map((d) => d.day),
+      datasets: [
+        { label: 'Gasto acumulado', data: cum, borderColor: css('--accent'), backgroundColor: css('--accent') + '22', fill: true, tension: .25, borderWidth: 2,
+          pointRadius: (c) => (c.dataIndex === (s.daysElapsed || s.daysInMonth) - 1 ? 4 : 0), pointBackgroundColor: css('--accent') },
+        { label: 'Ritmo ideal', data: s.daily.map((d) => (t.limit / 100) * d.day / s.daysInMonth), borderColor: css('--muted'), borderDash: [5, 5], pointRadius: 0, borderWidth: 1.5 },
+      ],
+    },
+    options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+      plugins: { tooltip: { callbacks: { label: (x) => `${x.dataset.label}: ${brl(x.raw * 100)}` } } },
+      scales: { y: { ticks: { callback: (v) => brlShort(v * 100) } } } },
+  });
+
+  // Rosca por categoria
+  const withSpend = s.categories.filter((c) => c.spent > 0);
+  chart('c-cats', {
+    type: 'doughnut',
+    data: { labels: withSpend.map((c) => c.name), datasets: [{ data: withSpend.map((c) => c.spent / 100), backgroundColor: withSpend.map((c) => PALETTE[(c.id - 1) % PALETTE.length]), borderColor: css('--card') }] },
+    options: { maintainAspectRatio: false, cutout: '62%', plugins: { legend: { position: 'bottom', labels: { boxWidth: 10 } }, tooltip: { callbacks: { label: (x) => `${x.label}: ${brl(x.raw * 100)}` } } } },
+  });
+
+  // Histórico
+  chart('c-hist', {
+    type: 'bar',
+    data: { labels: s.history.map((h) => h.month.split('-').reverse().join('/')), datasets: [{ label: 'Gasto', data: s.history.map((h) => h.spent / 100), backgroundColor: css('--accent'), borderRadius: 6 }] },
+    options: { maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: (x) => brl(x.raw * 100) } } }, scales: { y: { ticks: { callback: (v) => brlShort(v * 100) } } } },
+  });
+
+  // Por pessoa
+  $('#members').innerHTML = s.members.map((m) => `<div><div class="kpi"><div class="label">${esc(m.name)}</div><div class="value" style="font-size:20px">${brl(m.spent)}</div></div></div>`).join('');
+  chart('c-members', {
+    type: 'bar',
+    data: { labels: s.members.map((m) => m.name), datasets: [{ data: s.members.map((m) => m.spent / 100), backgroundColor: PALETTE.slice(0, s.members.length), borderRadius: 6 }] },
+    options: { indexAxis: 'y', maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: (x) => brl(x.raw * 100) } } }, scales: { x: { ticks: { callback: (v) => brlShort(v * 100) } } } },
+  });
+
+  // Tabela
+  $('#rows').innerHTML = rows.map((r) => `<tr>
+      <td>${r.date.split('-').reverse().slice(0, 2).join('/')}</td>
+      <td>${esc(r.description)} ${r.source === 'whatsapp' ? '<span class="tag">WhatsApp</span>' : ''}</td>
+      <td>${esc(r.category ?? '–')}</td><td>${esc(r.member ?? '–')}</td>
+      <td class="num">${brl(r.cents)}</td>
+      <td><button class="ghost" title="Excluir" data-del="${r.id}">✕</button></td></tr>`).join('') ||
+    '<tr><td colspan="6" style="color:var(--muted)">Nenhum gasto neste mês.</td></tr>';
+
+  // Selects e limites
+  const catOpts = s.categories.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  const memOpts = members.map((m) => `<option value="${m.id}">${esc(m.name)}</option>`).join('');
+  if (!$('#sel-cat').options.length) $('#sel-cat').innerHTML = catOpts;
+  if (!$('#sel-member').options.length) { $('#sel-member').innerHTML = memOpts; $('#sim-member').innerHTML = memOpts; }
+  $('#limits').innerHTML = s.categories.map((c) => `<label for="lim-${c.id}">${esc(c.name)}</label>
+    <input id="lim-${c.id}" data-cat="${c.id}" value="${(c.limit / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}" inputmode="decimal" />`).join('');
+}
+
+$('#rows').addEventListener('click', async (e) => {
+  const id = e.target.dataset.del;
+  if (id && confirm('Excluir este lançamento?')) { await api(`/api/expenses/${id}`, { method: 'DELETE' }); load(); }
+});
+
+$('#f-add').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const body = Object.fromEntries(new FormData(e.target));
+  try { await api('/api/expenses', { method: 'POST', body }); e.target.amount.value = ''; e.target.description.value = ''; load(); }
+  catch (err) { alert(err.message); }
+});
+
+$('#f-limits').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  await Promise.all([...document.querySelectorAll('#limits input')].map((i) => api(`/api/categories/${i.dataset.cat}`, { method: 'PUT', body: { limit: i.value } })));
+  load();
+});
+
+$('#f-sim').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const text = $('#sim-text').value.trim();
+  if (!text) return;
+  const chat = $('#chat');
+  const add = (cls, t) => { const d = document.createElement('div'); d.className = `msg ${cls}`; d.innerHTML = esc(t).replace(/\*(.+?)\*/g, '<b>$1</b>').replace(/_(.+?)_/g, '<i>$1</i>'); chat.append(d); chat.scrollTop = chat.scrollHeight; };
+  add('me', text);
+  $('#sim-text').value = '';
+  const r = await api('/api/simulate', { method: 'POST', body: { memberId: $('#sim-member').value, text } });
+  add('bot', r.reply);
+  if (r.broadcast) add('bot', `📣 Aviso enviado para a outra pessoa:\n${r.broadcast}`);
+  load();
+});
+
+monthInput.addEventListener('change', load);
+load();
+</script>
+</body>
+</html>

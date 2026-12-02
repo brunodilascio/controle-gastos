@@ -1,0 +1,19 @@
+{
+  "name": "controle-gastos",
+  "version": "0.1.0",
+  "description": "Controle de gastos compartilhado (casal/família) com lançamento via WhatsApp e dashboard web",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "chart.js": "^4.4.1",
+    "express": "^4.21.2"
+  }
+}
